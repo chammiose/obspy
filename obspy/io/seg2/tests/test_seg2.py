@@ -3,11 +3,13 @@
 The obspy.io.seg2 test suite.
 """
 import gzip
+import io
 import warnings
 
 import numpy as np
 
-from obspy import read
+from obspy import UTCDateTime, read
+from obspy.io.seg2.seg2 import _parse_date_and_time
 
 
 TRACE2_HEADER = {'ACQUISITION_DATE': '07/JAN/2013',
@@ -125,3 +127,34 @@ class TestSEG2():
         # test seg2 specific header values
         # (trace headers include SEG2 file header)
         assert st[0].stats.seg2 == TRACE3_HEADER
+
+    def test_parse_date_month_first(self):
+        """
+        Some acquisition systems write the date as mm/dd/yyyy instead of
+        dd/mm/yyyy. With a day of month above 12 this used to raise a
+        KeyError, see #3524.
+        """
+        assert _parse_date_and_time('11/25/2024', '10:30:41') == \
+            UTCDateTime(2024, 11, 25, 10, 30, 41)
+        # day first still works and is preferred when it is valid
+        assert _parse_date_and_time('25/11/2024', '10:30:41') == \
+            UTCDateTime(2024, 11, 25, 10, 30, 41)
+        assert _parse_date_and_time('07/11/2024', '10:30:41') == \
+            UTCDateTime(2024, 11, 7, 10, 30, 41)
+        assert _parse_date_and_time('07/JAN/2013', '10:30:41') == \
+            UTCDateTime(2013, 1, 7, 10, 30, 41)
+
+    def test_read_file_with_month_first_date(self, datapath):
+        """
+        Read a file whose ACQUISITION_DATE is written as mm/dd/yyyy, see
+        #3524.
+        """
+        with open(datapath / '20180307_031245000.0.seg2', 'rb') as fh:
+            data = fh.read()
+        assert data.count(b'7/MAR/2018') == 1
+        data = data.replace(b'7/MAR/2018', b'03/27/2018')
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            st = read(io.BytesIO(data), format='SEG2')
+        assert st[0].stats.seg2.ACQUISITION_DATE == '03/27/2018'
+        assert st[0].stats.starttime.date == UTCDateTime(2018, 3, 27).date

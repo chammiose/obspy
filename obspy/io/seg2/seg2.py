@@ -337,8 +337,14 @@ def _parse_date_and_time(date, time):
 
     # We need the full date to process time
     if len(date) > 2:
-        day, month, year = int(
-            date[0]), MONTHS[date[1].lower()], int(date[2])
+        try:
+            day, month, year = int(
+                date[0]), MONTHS[date[1].lower()], int(date[2])
+        except KeyError:
+            # some acquisition systems write the date as mm/dd/yyyy, which
+            # can only be told apart from dd/mm/yyyy if the day is > 12
+            day, month, year = int(
+                date[1]), MONTHS[date[0].lower()], int(date[2])
     else:
         msg = (f"Unable to parse date string '{date_raw}' into year, month "
                f"and day. Using 1970-01-01.")
